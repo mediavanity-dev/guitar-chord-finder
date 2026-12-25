@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Guitar chord finder</title>
+<meta name="description" content="Find the easiest way to play any guitar chord, and turn a pasted chord chart into chord diagrams you can save and search.">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="theme-color" content="#d5301f">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--red:light-dark(#d5301f,#7d1a10);--bg:light-dark(#fff,#1a1110);--ink:light-dark(#1d1210,#f8ece8);--soft:light-dark(#fbe3de,#35201c);--line:light-dark(#8c6f69,#a58a83)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Lexend,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,52px) max(16px,calc((100vw - 1080px)/2))}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:800}h2{font-size:clamp(26px,4.5vw,36px);line-height:1.1;font-weight:800}h3{font-size:17px}
+label{font-weight:600;font-size:15px;display:block}
+select,input[type=search],input[type=text],textarea,button{font:inherit;font-size:16px;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;width:100%}
+button{cursor:pointer;font-weight:600;width:auto}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #ffc83d;outline-offset:2px}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#search{background:var(--red);color:#fff}#search input,#search button{border-color:#fff}
+#top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:18px 0 10px;align-items:end}
+#search #go{background:#1d1210;color:#fff}
+textarea{min-height:190px;font-family:ui-monospace,Menlo,monospace;resize:vertical}#add{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}#add .w{grid-column:1/-1}#search textarea{border-color:#fff}#search details{margin-top:12px}#search summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}#recent{margin:12px 0 8px}#recent button{font-size:14px;min-height:44px;font-weight:400}
+#msg{min-height:26px}
+.top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end}
+.top label{width:210px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:12px;margin:20px 0 28px}
+#cards button{background:var(--soft);border:0;padding:12px 8px;width:100%;color:var(--ink)}
+#cards b{font-size:22px;font-weight:800;display:block}#cards svg{width:100%;max-width:150px;display:block;margin:auto}#cards small{font-weight:400;font-size:13px}
+.sec{display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 16px;padding:12px 0;border-top:1px solid var(--line)}
+.sec p{font-weight:600;font-size:18px;word-spacing:.35em}
+#empty{background:var(--soft);border-radius:10px;padding:32px 20px;text-align:center}
+#src{margin-top:18px;font-size:14px}#src a{color:inherit;display:inline-block;padding:4px 12px 4px 0;overflow-wrap:anywhere}
+@media(max-width:600px){.sec{grid-template-columns:1fr}}
+</style>
+<section class="band" id="search">
+<h1>Your songs</h1>
+<div id="top"><label>Search your songs<input type="search" id="q" placeholder="Title or artist" autocomplete="off"></label><button id="go" type="button" aria-expanded="false" aria-controls="add">Add a song</button></div>
+<form id="add" hidden>
+<label>Title<input type="text" id="t" maxlength="120" autocomplete="off"></label><label>Artist<input type="text" id="a" maxlength="120" autocomplete="off"></label>
+<label class="w">Chord chart<textarea id="chart" placeholder="Capo 2&#10;[Verse]&#10;G  D/F#  Em  C&#10;[Chorus]&#10;C  G  D" autocapitalize="off" spellcheck="false"></textarea></label>
+<p class="w">Paste a whole chart from any site. Only the chords and section names are kept.</p>
+<div class="row w"><button>Save song</button><button type="button" id="cancel">Cancel</button></div></form>
+<div class="row" id="recent"></div>
+<p id="msg" role="status"></p>
+<details><summary>Back up your songs</summary><p>Songs are saved in this browser only. Save a backup file to keep them safe or move them to another device.</p><div class="row" style="margin-top:12px"><button type="button" id="save">Save backup</button><button type="button" id="load">Restore backup</button><input type="file" id="file" accept=".json,application/json" hidden></div></details>
+</section>
+<section class="band" id="look">
+<div id="song"></div>
+</section>
+<style>
+#find{background:var(--red);color:#fff}
+#find .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px clamp(24px,6vw,80px);align-items:center;margin-top:20px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#find select,#find button{border-color:#fff}
+#name{font-size:clamp(52px,10vw,104px);font-weight:800;line-height:1.05;margin-top:22px;overflow-wrap:anywhere}
+#how{margin:8px 0 18px;max-width:42ch}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#neck svg{display:block;width:100%;max-height:560px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:22px;height:22px;accent-color:#1d1210}
+@media(max-width:600px){#find .g{grid-template-columns:minmax(0,1fr)}#neck svg{max-height:430px}}
+</style>
+<section class="band" id="find">
+<h2>Find a chord</h2>
+<div class="g"><div>
+<div class="pick"><label>Tone<select id="root"></select></label><label>Chord type<select id="type"></select></label></div>
+<div id="name" aria-live="polite"></div>
+<p id="how"></p>
+<div class="row"><button id="strum">Strum it</button><button id="prev" aria-label="Easier shape">Easier</button><button id="next" aria-label="Next shape">Another shape</button></div>
+<label class="chk"><input type="checkbox" id="lefty">Left-handed</label>
+</div><div id="neck"></div></div>
+</section>
+<script id="engine">
+const OPEN=[40,45,50,55,59,64],
+ROOTS=['C','C♯ / D♭','D','D♯ / E♭','E','F','F♯ / G♭','G','G♯ / A♭','A','A♯ / B♭','B'],
+SHORT=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],
+// id: [menu label, suffix, tones, tones that may be left out]
+TYPES={maj:['Major','',[0,4,7]],min:['Minor','m',[0,3,7]],7:['7 (dominant)','7',[0,4,7,10],[7]],m7:['Minor 7','m7',[0,3,7,10],[7]],maj7:['Major 7','maj7',[0,4,7,11],[7]],
+5:['5 (power chord)','5',[0,7]],sus2:['Sus2','sus2',[0,2,7]],sus4:['Sus4','sus4',[0,5,7]],'7sus4':['7sus4','7sus4',[0,5,7,10],[7]],add9:['Add9','add9',[0,2,4,7],[7]],madd9:['Minor add9','m(add9)',[0,2,3,7],[7]],
+6:['6','6',[0,4,7,9],[7]],m6:['Minor 6','m6',[0,3,7,9],[7]],9:['9','9',[0,2,4,7,10],[7]],m9:['Minor 9','m9',[0,2,3,7,10],[7]],maj9:['Major 9','maj9',[0,2,4,7,11],[7]],
+dim:['Diminished','dim',[0,3,6]],dim7:['Diminished 7','dim7',[0,3,6,9]],m7b5:['Minor 7♭5','m7♭5',[0,3,6,10]],aug:['Augmented','aug',[0,4,8]],mmaj7:['Minor major 7','m(maj7)',[0,3,7,11],[7]],'7#9':['7♯9','7♯9',[0,3,4,7,10],[7]]},
+// everyday open shapes that players learn first
+KNOWN=new Set('x32010 xx0232 022100 xx3211 320003 x02220 x02210 xx0231 022000 x02020 x21202 x32310 xx0212 020100 320001 x02010 xx0211 020000 x32000 xx0222 xx3210 320002 x02120 x02200 x02230 xx0230 xx0233 022200 x32030 200232 x20003 332010 022xxx x022xx xx023x'.split(' ')),
+memo={},mod=n=>((n%12)+12)%12;
+function grip(f){ // fingers needed, or null if unplayable
+  const on=f.map((x,s)=>[x,s]).filter(a=>a[0]>0),fing=Array(6).fill(0);
+  if(!on.length)return{n:0,fing,cost:0};
+  const lo=Math.min(...on.map(a=>a[0])),hi=Math.max(...on.map(a=>a[0])),low=on.filter(a=>a[0]===lo).map(a=>a[1]),a=low[0],b=low.at(-1);
+  let clear=low.length>1;for(let s=a;s<=b;s++)if(f[s]<lo)clear=false;
+  const adj=low.length===b-a+1,need=on.length>4||(adj&&low.length>1&&(on.length===4||(on.length===3&&hi>lo&&b===5)));
+  let bar=null,rest=on;
+  if(need){if(!clear)return null;bar=[lo,a,b];rest=on.filter(x=>x[0]>lo);low.forEach(s=>fing[s]=1)}
+  if(rest.length+(bar?1:0)>4)return null;
+  rest.sort((x,y)=>x[0]-y[0]||x[1]-y[1]);let p=bar?1:0;
+  rest.forEach(([x,s],i)=>{p=Math.max(p+1,Math.min(x-lo+1,4-(rest.length-1-i)));fing[s]=p});
+  const span=hi-lo;
+  return{n:rest.length+(bar?1:0),fing,bar,cost:rest.length+(bar?1+(b-a)*.8:0)+(span===3?3:span===2?.6:0)+(lo-1)*.25+(hi>9?3:0)};
+}
+function shapes(root,type,bass=root){
+  const k=root+type+'/'+bass;if(memo[k])return memo[k];
+  const T=TYPES[type],tones=new Set(T[2].map(i=>mod(root+i))),opt=new Set((T[3]||[]).map(i=>mod(root+i))),seen=new Set,out=[],min=type==='5'?3:4;
+  const add=f=>{const key=f.map(x=>x<0?'x':x).join(',');if(seen.has(key))return;seen.add(key);
+    const got=new Set(f.flatMap((x,s)=>x<0?[]:[mod(OPEN[s]+x)]));let miss=0;
+    for(const t of tones)if(!got.has(t)){if(opt.has(t))miss++;else return}
+    const g=grip(f);if(!g)return;const n=f.filter(x=>x>=0).length,lo=Math.min(...f.filter(x=>x>0));
+    let c=g.cost+(type==='5'?(n-3)*3+(f.includes(0)?1.5:0):(6-n)*.6+(f[5]<0?.5:0))+miss*.6+(f.includes(0)&&lo>2?2.5:0);
+    const id=f.map(x=>x<0?'x':x).join('');if(KNOWN.has(id))c-=3;if(id==='022000')g.fing=[0,2,3,0,0,0];
+    out.push({f,fing:g.fing,bar:g.bar,n:g.n,cost:c})};
+  for(let base=1;base<=10;base++){
+    const go=(s,f,st)=>{ // st 0: not started, 1: sounding, 2: finished
+      if(s===6){if(f.filter(x=>x>=0).length>=min)add(f);return}
+      if(st===0){if(s<3)go(s+1,[...f,-1],0)}else go(s+1,[...f,-1],2);
+      if(st===2)return;
+      for(const x of [0,base,base+1,base+2,base+3]){const pc=mod(OPEN[s]+x);
+        if(st===0?pc===bass:tones.has(pc))go(s+1,[...f,x],1)}
+    };go(0,[],0)}
+  out.sort((a,b)=>a.cost-b.cost);return memo[k]=out;
+}
+const PC={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function note(s){const m=/^([A-G])([#♯b♭]?)$/.exec(s||'');return m?mod(PC[m[1]]+(/[#♯]/.test(m[2])?1:m[2]?-1:0)):null}
+function parse(name){
+  const m=/^([A-G][#♯b♭]?)(.*?)(?:\/([A-G][#♯b♭]?))?$/.exec(String(name).replace(/\s/g,''));if(!m)return null;
+  const root=note(m[1]);let s=m[2].replace(/♯/g,'#').replace(/♭/g,'b').replace(/[()]/g,'').replace(/Δ/g,'maj').replace(/^M(?=$|7|9)/,'maj').replace(/^(minor|min|mi|-)/i,'m').replace(/^major|^Maj/,'maj').replace(/°/g,'dim').replace(/^\+/,'aug').replace(/ø7?/,'m7b5');
+  const A={'':'maj',maj:'maj',m:'min',2:'sus2',sus:'sus4',4:'sus4','7sus':'7sus4',add2:'add9',madd2:'madd9','6/9':'6',69:'6',mM7:'mmaj7',m7b5:'m7b5','7#9':'7#9'};
+  let type=A[s]??(TYPES[s]?s:null),near=false;
+  if(!type){near=true;type=/^dim/.test(s)?'dim':/^aug/.test(s)?'aug':/^maj/.test(s)?'maj7':/^m(7|9|11|13)/.test(s)?'m7':/^m/.test(s)?'min':/sus/.test(s)?'sus4':/^(7|9|11|13)/.test(s)?'7':'maj'}
+  return{root,type,bass:m[3]?note(m[3]):root,near};
+}
+const CHORD=/^[A-G][#b♯♭]?(?:maj|min|dim|aug|sus|add|m|M|°|ø|Δ|\+|-|[#b♯♭]?\d+|\(|\)|\/\d)*(?:\/[A-G][#b♯♭]?)?$/;
+const move=(name,n)=>n?String(name).replace(/^[A-G][#b♯♭]?|\/[A-G][#b♯♭]?$/g,m=>m[0]==='/'?'/'+SHORT[mod(note(m.slice(1))+n)]:SHORT[mod(note(m)+n)]).replace('E/A♭','E/G♯').replace('B/E♭','B/D♯'):name;
+function readChart(text){ // chords are returned as written; capo is what the chart states
+  const HEAD=/^(intro|verse|pre-?\s?chorus|chorus|bridge|refrain|solo|outro|ending|interlude|instrumental|break|hook|coda|tag|part|section)\b[^:]{0,24}$/i,sections=[];let capo=0,cur=null;
+  const open=n=>sections.push(cur={name:n.slice(0,40),chords:[]}),push=c=>{if(!cur)open('Chords');cur.chords.push(...c)};
+  for(let line of String(text).slice(0,40000).split(/\r?\n/)){
+    line=line.trim();if(!line)continue;
+    const k=/\bcapo\D{0,12}(\d{1,2})/i.exec(line);if(k){capo=Math.min(11,+k[1]);continue}
+    const h=/^[\[{(]?\s*([^\]})]*?)\s*[\]})]?\s*:?$/.exec(line);if(h&&HEAD.test(h[1])){open(h[1]);continue}
+    const l=/^\[?([^:\]]{2,30})\]?\s*:\s*(.+)$/.exec(line);if(l&&HEAD.test(l[1].trim())){open(l[1].trim());line=l[2]}
+    const inl=[...line.matchAll(/\[([^\]\s]+)\]/g)].map(m=>m[1]).filter(c=>CHORD.test(c));if(inl.length){push(inl);continue}
+    const w=line.split(/[\s|,–—]+/).filter(x=>x&&!/^(\(?[x×]\d+\)?|\d+[x×]|%|-+|\.+|\/+|:|N\.?C\.?|→|->)$/i.test(x));
+    if(w.length&&w.every(c=>CHORD.test(c)))push(w)}
+  return{capo,sections:sections.filter(s=>s.chords.length).map(s=>({name:s.name,chords:s.chords.slice(0,200)}))}}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),
+store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let S={root:7,type:'maj',i:0,lefty:store.get('lefty',false),song:null,capo:0};
+$('root').innerHTML=ROOTS.map((r,i)=>`<option value="${i}">${r}</option>`).join('');
+$('type').innerHTML=Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${t[0]}</option>`).join('');
+const base=v=>{const p=v.f.filter(x=>x>0),hi=Math.max(1,...p);return hi<=4?1:Math.min(...p)},col=s=>S.lefty?5-s:s;
+function neck(v){
+  const X=s=>70+col(s)*44,Y=n=>70+n*86,b=base(v),left=Math.min(X(0),X(5));let o='';
+  for(let n=1;n<=4;n++){o+=`<rect x="46" y="${Y(n)-3}" width="268" height="6" rx="3" fill="#d9d5cf"/><text x="24" y="${Y(n)-36}" fill="#fff" font-size="18" font-weight="600" text-anchor="middle">${b+n-1}</text>`;
+    if([3,5,7,9].includes(b+n-1))o+=`<circle cx="180" cy="${Y(n)-43}" r="9" fill="#e9dcc3" opacity=".45"/>`}
+  OPEN.forEach((_,s)=>o+=`<rect x="${X(s)-(4-s*.5)/2}" y="66" width="${4-s*.5}" height="352" fill="${s<3?'#d8a869':'#e8e8e8'}"/>`);
+  if(v.bar)o+=`<rect x="${Math.min(X(v.bar[1]),X(v.bar[2]))-18}" y="${Y(v.bar[0]-b+1)-61}" width="${Math.abs(X(v.bar[2])-X(v.bar[1]))+36}" height="36" rx="18" fill="#ffc83d"/>`;
+  v.f.forEach((x,s)=>{o+=x>0?`<circle cx="${X(s)}" cy="${Y(x-b+1)-43}" r="18" fill="#ffc83d"/><text x="${X(s)}" y="${Y(x-b+1)-36}" font-size="20" font-weight="800" text-anchor="middle" fill="#1d1210">${v.fing[s]}</text>`:`<text x="${X(s)}" y="42" font-size="24" font-weight="600" text-anchor="middle" fill="#fff">${x?'×':'○'}</text>`;
+    o+=`<text x="${X(s)}" y="446" font-size="18" text-anchor="middle" fill="#fff">${'EADGBE'[s]}</text>`});
+  return `<svg viewBox="0 0 340 456" role="img" aria-label="${read(v)}" font-family="Lexend,sans-serif"><rect x="46" y="60" width="268" height="358" fill="#4a251b"/><rect x="46" y="60" width="14" height="358" fill="#35180f"/><rect x="42" y="58" width="276" height="${b===1?12:4}" rx="2" fill="#f6ecd6"/>${o}</svg>`}
+const read=v=>'Frets from low E to high E: '+v.f.map(x=>x<0?'mute':x||'open').join(', ');
+function mini(v){
+  const X=s=>30+col(s)*18,Y=n=>24+n*24,b=base(v);let o='';
+  for(let n=0;n<=4;n++)o+=`<path d="M30 ${Y(n)}h90" stroke="currentColor" stroke-width="${n||b>1?1:5}"/>`;
+  OPEN.forEach((_,s)=>o+=`<path d="M${X(s)} 24v96" stroke="currentColor"/>`);
+  if(b>1)o+=`<text x="12" y="41" font-size="13" text-anchor="middle" fill="currentColor">${b}</text>`;
+  if(v.bar)o+=`<path d="M${X(v.bar[1])} ${Y(v.bar[0]-b)+12}H${X(v.bar[2])}" stroke="currentColor" stroke-width="15" stroke-linecap="round"/>`;
+  v.f.forEach((x,s)=>o+=x>0?`<circle cx="${X(s)}" cy="${Y(x-b)+12}" r="8" fill="currentColor"/><text x="${X(s)}" y="${Y(x-b)+16}" font-size="11" font-weight="600" text-anchor="middle" fill="var(--soft)">${v.fing[s]}</text>`:`<text x="${X(s)}" y="16" font-size="14" text-anchor="middle" fill="currentColor">${x?'×':'○'}</text>`);
+  return `<svg viewBox="0 0 138 126" role="img" aria-label="${read(v)}">${o}</svg>`}
+function find(){
+  const L=shapes(S.root,S.type).slice(0,8);S.i=Math.min(S.i,L.length-1);const v=L[S.i];
+  $('root').value=S.root;$('type').value=S.type;$('lefty').checked=S.lefty;
+  $('name').textContent=ROOTS[S.root].split(' / ')[0]+TYPES[S.type][1];
+  $('how').textContent=(S.i?`Shape ${S.i+1} of ${L.length}. `:'Easiest shape. ')+`${v.n} finger${v.n===1?'':'s'}${v.bar?`, with the index finger laid across fret ${v.bar[0]}`:''}. Numbers on the dots are fingers: 1 index to 4 pinky. × means don't play that string.`;
+  $('neck').innerHTML=neck(v);$('prev').disabled=!S.i;$('next').disabled=S.i>=L.length-1;return v}
+let ac;function strum(v){
+  try{ac??=new(window.AudioContext||window.webkitAudioContext)();ac.resume();const r=ac.sampleRate;let k=0;
+  v.f.forEach((x,s)=>{if(x<0)return;const N=Math.round(r/(440*2**((OPEN[s]+x-69)/12))),buf=ac.createBuffer(1,r*2,r),d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=i<N?Math.random()*2-1:.498*(d[i-N]+d[i-N+1]);
+    const n=ac.createBufferSource(),g=ac.createGain();g.gain.value=.16;n.buffer=buf;n.connect(g).connect(ac.destination);n.start(ac.currentTime+.05+.045*k++)})}catch{}}
+const shift=(p,c)=>({...p,root:mod(p.root-c),bass:mod(p.bass-c)}),
+label=p=>SHORT[p.root]+TYPES[p.type][1]+(p.bass!==p.root?'/'+SHORT[p.bass]:''),
+best=p=>shapes(p.root,p.type,p.bass)[0]||shapes(p.root,p.type)[0];
+function song(){
+  if(!S.song){$('song').innerHTML='<p id="empty">No song loaded. Add one or pick a saved one, and its chord diagrams will appear here.</p>';return}
+  const g=S.song,all=[...new Set(g.sections.flatMap(s=>s.chords))],P=new Map(all.map(c=>[c,parse(c)])),ok=all.filter(c=>P.get(c)),bad=all.filter(c=>!P.get(c)),
+  nm=c=>P.get(c)?(move(c,-S.capo)):c,
+  cost=[...Array(Math.max(8,S.capo+1))].map((_,c)=>ok.reduce((t,x)=>t+best(shift(P.get(x),c)).cost,0)/Math.max(1,ok.length)+c*.15),ez=cost.indexOf(Math.min(...cost));
+  $('song').innerHTML=`<div class="top"><div><h2>${esc(g.title)}</h2><p>${esc(g.artist)}${g.key?`, key of ${esc(g.key)}`:''}</p></div><label>Capo<select id="capo">${cost.map((_,c)=>`<option value="${c}"${c===S.capo?' selected':''}>${c?'Fret '+c:'No capo'}${c===ez?' (easiest)':''}</option>`).join('')}</select></label></div>
+  <div id="cards">${ok.map(c=>{const p=shift(P.get(c),S.capo);return`<button data-c="${esc(c)}" aria-label="Strum ${esc(nm(c))}"><b>${esc(nm(c))}</b>${mini(best(p))}${p.near?`<small>Simplified to ${label({...p,bass:p.root})}</small>`:S.capo?`<small>Sounds as ${esc(c)}</small>`:''}</button>`}).join('')}</div>
+  ${bad.length?`<p>Couldn't draw: ${esc(bad.join(', '))}</p>`:''}
+  ${g.sections.map(s=>`<div class="sec"><h3>${esc(s.name)}</h3><p>${s.chords.map(c=>esc(nm(c))).join(' ')}</p></div>`).join('')}
+  <div class="row" id="src"><button id="del">Delete song</button></div>`;
+  $('del').onclick=()=>{const L=songs();gone=g;keep(L.filter(x=>x.id!==g.id));S.song=null;S.capo=0;song();list();$('msg').innerHTML='Song deleted. <button type="button" id="undo">Undo</button>';$('undo').onclick=()=>{keep([gone,...songs()]);show(gone)}};
+  $('capo').onchange=e=>{S.capo=+e.target.value;song();$('capo').focus()};
+  $('cards').onclick=e=>{const b=e.target.closest('button');if(b)strum(best(shift(P.get(b.dataset.c),S.capo)))}}
+let gone=null;
+const songs=()=>{const L=store.get('gcf.songs',[]);return Array.isArray(L)?L:[]},keep=L=>{try{localStorage.setItem('gcf.songs',JSON.stringify(L));return true}catch{return false}},
+panel=o=>{$('add').hidden=!o;$('go').setAttribute('aria-expanded',o);if(o)$('t').focus()};
+function show(g){S.song=g;S.capo=g.capo||0;$('msg').textContent='';song();list()}
+function list(){const q=$('q').value.trim().toLowerCase(),L=songs(),R=L.filter(g=>(g.title+' '+g.artist).toLowerCase().includes(q));
+  $('recent').innerHTML=R.slice(0,q?40:8).map(g=>`<button type="button" data-id="${esc(g.id)}">${esc(g.title)}${g.artist?', '+esc(g.artist):''}</button>`).join('')+(q&&!R.length?'<p>No saved song matches. Add it with a pasted chart.</p>':!q&&L.length>8?`<p>${L.length-8} more. Search to find them.</p>`:'')}
+$('recent').onclick=e=>{const b=e.target.closest('button'),g=b&&songs().find(x=>x.id===b.dataset.id);if(g)show(g)};
+$('q').oninput=list;$('go').onclick=()=>panel($('add').hidden);$('cancel').onclick=()=>panel(false);
+function valid(g){ // songs from a backup file are untrusted: rebuild each one
+  if(!g||!Array.isArray(g.sections))return null;
+  const sections=g.sections.slice(0,60).map(s=>({name:String(s?.name||'Chords').slice(0,40),chords:(Array.isArray(s?.chords)?s.chords:[]).slice(0,200).map(String).filter(c=>c.length<20&&CHORD.test(c))})).filter(s=>s.chords.length);
+  return sections.length?{id:String(g.id||Math.random().toString(36).slice(2)).slice(0,40),title:String(g.title||'Untitled').slice(0,120),artist:String(g.artist||'').slice(0,120),key:'',capo:Math.max(0,Math.min(11,g.capo|0)),sections}:null}
+$('add').onsubmit=e=>{e.preventDefault();const c=readChart($('chart').value),title=$('t').value.trim();
+  if(!title){$('msg').textContent='Give the song a title.';$('t').focus();return}
+  if(!c.sections.length){$('msg').textContent='No chords found in that chart. Put chords on their own lines, or in brackets like [G].';return}
+  const g=valid({title,artist:$('a').value.trim(),capo:c.capo,sections:c.sections.map(s=>({name:s.name,chords:s.chords.map(x=>move(x,c.capo))}))});
+  const ok=keep([g,...songs()]);e.target.reset();panel(false);$('q').value='';show(g);if(!ok)$('msg').textContent="This browser wouldn't save the song. It will be gone when you close the page."};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(songs())],{type:'application/json'}));a.download='guitar-songs-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const N=JSON.parse(await e.target.files[0].text()).map(valid).filter(Boolean),L=songs(),have=new Set(L.map(x=>x.id)),add=N.filter(x=>!have.has(x.id));const ok=keep([...add,...L]);list();$('msg').textContent=ok?`${add.length} song${add.length===1?'':'s'} restored.`:"This browser wouldn't save the songs."}catch{$('msg').textContent="That file isn't a backup from this page."}e.target.value=''};
+$('root').onchange=e=>{S.root=+e.target.value;S.i=0;find()};$('type').onchange=e=>{S.type=e.target.value;S.i=0;find()};
+$('next').onclick=()=>{S.i++;find()};$('prev').onclick=()=>{S.i--;find()};$('strum').onclick=()=>strum(find());
+$('lefty').onchange=e=>{S.lefty=e.target.checked;store.set('lefty',S.lefty);find();song()};
+find();song();list();
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body></html>
