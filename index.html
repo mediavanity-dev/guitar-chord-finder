@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Lexend,system
 .band{padding:clamp(24px,4vw,52px) max(16px,calc((100vw - 1080px)/2))}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:800}h2{font-size:clamp(26px,4.5vw,36px);line-height:1.1;font-weight:800}h3{font-size:17px}
 label{font-weight:600;font-size:15px;display:block}
-select,input[type=search],input[type=text],textarea,button{font:inherit;font-size:16px;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;width:100%}
+select,input[type=search],input[type=text],input[type=password],textarea,button{font:inherit;font-size:16px;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;width:100%}
 button{cursor:pointer;font-weight:600;width:auto}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:3px solid #ffc83d;outline-offset:2px}[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -24,6 +24,7 @@ button{cursor:pointer;font-weight:600;width:auto}button:disabled{opacity:.5;curs
 #search #go{background:#1d1210;color:#fff}
 textarea{min-height:190px;font-family:ui-monospace,Menlo,monospace;resize:vertical}#add{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}#add .w{grid-column:1/-1}#search textarea{border-color:#fff}#search details{margin-top:12px}#search summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}#recent{margin:12px 0 8px}#recent button{font-size:14px;min-height:44px;font-weight:400}
 #results{display:grid;gap:8px;margin:0;padding:0;list-style:none}#results:not(:empty){margin:14px 0}#results button{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px}#results span{overflow-wrap:anywhere}#results small{display:block;font-weight:400;font-size:14px}#results em{font-style:normal;font-size:14px;flex:none}
+#link{display:grid;gap:12px;margin:8px 0 16px}
 #find-chart a{color:inherit;display:inline-block;padding:8px 14px 8px 0;font-weight:600}
 #msg{min-height:26px}
 .top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end}
@@ -50,6 +51,11 @@ textarea{min-height:190px;font-family:ui-monospace,Menlo,monospace;resize:vertic
 <div class="row w"><button>Save song</button><button type="button" id="cancel">Cancel</button></div></form>
 <div class="row" id="recent"></div>
 <button type="button" id="byhand">Add a song by hand</button>
+<details id="auto"><summary>Automatic chords: <span id="state">off</span></summary>
+<form id="link"><p>Connect your own chord server and Claude finds the chords when you pick a song. Each lookup is billed to your Claude API account.</p>
+<label>Server address<input type="text" id="srv" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://guitar-chord-server.name.workers.dev"></label>
+<label>Passcode<input type="password" id="pass" autocomplete="off"></label>
+<div class="row"><button>Connect</button><button type="button" id="unlink">Disconnect</button></div><p id="linkmsg" role="status"></p></form></details>
 <details><summary>Back up your songs</summary><p>Songs are saved in this browser only. Save a backup file to keep them safe or move them to another device.</p><div class="row" style="margin-top:12px"><button type="button" id="save">Save backup</button><button type="button" id="load">Restore backup</button><input type="file" id="file" accept=".json,application/json" hidden></div></details>
 </section>
 <section class="band" id="look">
@@ -197,41 +203,61 @@ function song(){
   <div id="cards">${ok.map(c=>{const p=shift(P.get(c),S.capo);return`<button data-c="${esc(c)}" aria-label="Strum ${esc(nm(c))}"><b>${esc(nm(c))}</b>${mini(best(p))}${p.near?`<small>Simplified to ${label({...p,bass:p.root})}</small>`:S.capo?`<small>Sounds as ${esc(c)}</small>`:''}</button>`}).join('')}</div>
   ${bad.length?`<p>Couldn't draw: ${esc(bad.join(', '))}</p>`:''}
   ${g.sections.map(s=>`<div class="sec"><h3>${esc(s.name)}</h3><p>${s.chords.map(c=>esc(nm(c))).join(' ')}</p></div>`).join('')}
-  <div class="row" id="src"><button id="del">Delete song</button></div>`;
+  <div id="src">${g.note?`<p>${esc(g.note)}</p>`:''}${g.auto?`<p>Found by Claude${g.sources?.length?' from these pages':''}. Check it by ear before relying on it.</p>`:''}${(g.sources||[]).map(u=>`<a target="_blank" rel="noopener" href="${esc(u)}">${esc(new URL(u).hostname.replace(/^www\./,''))}</a>`).join('')}</div><div class="row" style="margin-top:14px"><button id="del">Delete song</button></div>`;
   $('del').onclick=()=>{const L=songs();gone=g;keep(L.filter(x=>x.id!==g.id));S.song=null;S.capo=0;song();list();$('msg').innerHTML='Song deleted. <button type="button" id="undo">Undo</button>';$('undo').onclick=()=>{keep([gone,...songs()]);show(gone)}};
   $('capo').onchange=e=>{S.capo=+e.target.value;song();$('capo').focus()};
   $('cards').onclick=e=>{const b=e.target.closest('button');if(b)strum(best(shift(P.get(b.dataset.c),S.capo)))}}
 let gone=null;
 const songs=()=>{const L=store.get('gcf.songs',[]);return Array.isArray(L)?L:[]},keep=L=>{try{localStorage.setItem('gcf.songs',JSON.stringify(L));return true}catch{return false}},
 panel=o=>{$('add').hidden=!o;$('byhand').hidden=o;if(!o){$('add').reset();$('find-chart').hidden=true}};
-let hits=[],turn=0;
+let hits=[],turn=0,ctl=null,server=store.get('gcf.server',null);
 function show(g){S.song=g;S.capo=g.capo||0;$('msg').textContent='';hits=[];turn++;draw();panel(false);song();list();$('look').scrollIntoView({block:'start'})}
 function list(){const L=songs();
   $('recent').innerHTML=L.slice(0,8).map(g=>`<button type="button" data-id="${esc(g.id)}">${esc(g.title)}${g.artist?', '+esc(g.artist):''}</button>`).join('')+(L.length>8?`<p>${L.length-8} more saved. Search to find them.</p>`:'')}
 $('recent').onclick=e=>{const b=e.target.closest('button'),g=b&&songs().find(x=>x.id===b.dataset.id);if(g)show(g)};
 const key=x=>(x.title.replace(/\s*[(\[-].*$/,'')+'|'+x.artist).toLowerCase();
-function draw(){$('results').innerHTML=hits.map((x,i)=>`<li><button type="button" data-i="${i}"><span>${esc(x.title)}<small>${esc([x.artist,x.album].filter(Boolean).join(', '))}</small></span><em>${x.saved?'Show chords':'Add chart'}</em></button></li>`).join('')}
+function draw(){$('results').innerHTML=hits.map((x,i)=>`<li><button type="button" data-i="${i}"><span>${esc(x.title)}<small>${esc([x.artist,x.album].filter(Boolean).join(', '))}</small></span><em>${x.saved?'Show chords':server?'Get chords':'Add chart'}</em></button></li>`).join('')}
 // Deezer's public catalog has no CORS header, so it is read with its JSONP output.
 const catalog=q=>new Promise((ok,no)=>{const cb='dz'+Math.random().toString(36).slice(2),s=document.createElement('script'),end=(f,v)=>{clearTimeout(t);s.remove();window[cb]=()=>{};f(v)},t=setTimeout(()=>end(no,new Error('timeout')),12000);
   window[cb]=d=>end(d&&Array.isArray(d.data)?ok:no,d?.data);s.onerror=()=>end(no,new Error('network'));
   s.src=`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=40&output=jsonp&callback=${cb}`;document.head.append(s)});
-$('top').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim(),n=++turn;if(!q){$('msg').textContent='Type a song or artist first.';return}
+$('top').onsubmit=async e=>{e.preventDefault();if(ctl){ctl.abort();return}const q=$('q').value.trim(),n=++turn;if(!q){$('msg').textContent='Type a song or artist first.';return}
   $('q').blur();panel(false);const w=q.toLowerCase().split(/\s+/),mine=songs().filter(g=>w.every(x=>(g.title+' '+g.artist).toLowerCase().includes(x))).map(g=>({...g,album:'',saved:true}));
   hits=mine;draw();$('msg').textContent='Searching…';
-  try{const seen=new Set(mine.map(key)),D=await catalog(q);if(n!==turn)return;
+  try{const seen=new Set(mine.map(key)),D=server?(await call('/search?q='+encodeURIComponent(q))).data:await catalog(q);if(n!==turn)return;
     for(const d of D){const x={title:String(d?.title||'').slice(0,120),artist:String(d?.artist?.name||'').slice(0,120),album:String(d?.album?.title||'').slice(0,120)};if(!x.title||seen.has(key(x)))continue;seen.add(key(x));hits=[...hits,x];if(hits.length>=mine.length+10)break}
     draw();$('msg').textContent=hits.length?'Choose your song:':`Nothing found for “${q}”. Check the spelling, or add it by hand.`}
-  catch{if(n===turn)$('msg').textContent=(mine.length?'Showing saved songs only. ':'')+"Couldn't reach the song catalog. Check your connection and try again."}};
+  catch(x){if(n===turn)$('msg').textContent=(x.code==='bad_passcode'?WHY.bad_passcode+' ':'')+(mine.length?'Showing saved songs only. ':'')+"Couldn't reach the song catalog. Check your connection and try again."}};
 $('results').onclick=e=>{const b=e.target.closest('button'),x=b&&hits[b.dataset.i];if(!x)return;
   if(x.saved){show(songs().find(g=>g.id===x.id));return}
+  if(ctl)return;if(server)auto(x);else manual(x)};
+function manual(x,why){
   turn++;hits=[];draw();panel(true);$('t').value=x.title;$('a').value=x.artist;const q=encodeURIComponent(x.title.replace(/\s*[(\[].*$/,'')+' '+x.artist);
-  $('msg').textContent=`No chords saved for “${x.title}” yet. Open a chart, copy it, then paste it below.`;
-  $('find-chart').innerHTML=`Find a chart: <a target="_blank" rel="noopener" href="https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}">Ultimate Guitar</a><a target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}%20chords">Google</a>`;$('find-chart').hidden=false};
+  $('msg').textContent=(why||`No chords saved for “${x.title}” yet.`)+` Open a chart, copy it, then paste it below.`;
+  $('find-chart').innerHTML=`Find a chart: <a target="_blank" rel="noopener" href="https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}">Ultimate Guitar</a><a target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}%20chords">Google</a>`;$('find-chart').hidden=false}
+const WHY={bad_passcode:"The server didn't accept your passcode. Check it under Automatic chords.",bad_key:"Claude didn't accept the server's API key. Check it in Cloudflare.",no_credit:'Your Claude API account is out of credit or at its limit.',busy:'Claude is busy right now. Try again in a minute.',search_off:'Web search is turned off in your Claude Console.'};
+async function call(path,o={},s=server){ // rejects with a code from WHY, or none
+  const r=await fetch(s.url+path,{...o,headers:{'X-Passcode':s.pass,...(o.body?{'content-type':'application/json'}:{})}}),d=await r.json();
+  if(!r.ok||d.error)throw Object.assign(new Error('server'),{code:d.error});return d}
+async function auto(x){
+  const c=ctl=new AbortController;$('go').textContent='Stop';$('msg').textContent=`Getting the chords for “${x.title}”. This can take up to a minute.`;
+  try{const d=await call('/chords',{method:'POST',body:JSON.stringify({title:x.title,artist:x.artist}),signal:c.signal}),g=d.found?valid({...d,id:'',title:x.title,artist:x.artist,capo:0,auto:true}):null;
+    if(!g){manual(x,`No reliable chords found for “${x.title}”.`);return}
+    const ok=keep([g,...songs()]);$('q').value='';show(g);if(!ok)$('msg').textContent="This browser wouldn't save the song. It will be gone when you close the page."}
+  catch(e){if(c.signal.aborted)$('msg').textContent='Stopped.';else if(WHY[e.code])$('msg').textContent=WHY[e.code];else $('msg').textContent='The lookup failed. Check your connection and try again.'}
+  finally{ctl=null;$('go').textContent='Search'}}
+const state=()=>{$('state').textContent=server?'on':'off';$('unlink').hidden=!server;if(server)$('srv').value=server.url};
+$('link').onsubmit=async e=>{e.preventDefault();let u;try{u=new URL($('srv').value.trim().replace(/^(?!https?:)/,'https://'));if(u.protocol!=='https:')throw 0}catch{$('linkmsg').textContent='Enter the address Cloudflare gave you, ending in workers.dev.';return}
+  const s={url:u.origin,pass:$('pass').value.trim()||server?.pass||''};$('linkmsg').textContent='Checking…';
+  try{const d=await call('/check',{},s);if(!d.key){$('linkmsg').textContent='The server is running but has no API key yet. Add ANTHROPIC_API_KEY in Cloudflare.';return}
+    server=s;store.set('gcf.server',s);$('pass').value='';state();draw();$('linkmsg').textContent='Connected. Search for a song to try it.'}
+  catch(x){$('linkmsg').textContent=x.code==='bad_passcode'?"That passcode doesn't match the one in Cloudflare.":"Couldn't reach the server. Check the address."}};
+$('unlink').onclick=()=>{server=null;try{localStorage.removeItem('gcf.server')}catch{}$('srv').value='';state();draw();$('linkmsg').textContent='Disconnected.'};
 $('byhand').onclick=()=>{panel(true);$('t').focus()};$('cancel').onclick=()=>{panel(false);$('msg').textContent=''};
 function valid(g){ // songs from a backup file are untrusted: rebuild each one
   if(!g||!Array.isArray(g.sections))return null;
   const sections=g.sections.slice(0,60).map(s=>({name:String(s?.name||'Chords').slice(0,40),chords:(Array.isArray(s?.chords)?s.chords:[]).slice(0,200).map(String).filter(c=>c.length<20&&CHORD.test(c))})).filter(s=>s.chords.length);
-  return sections.length?{id:String(g.id||Math.random().toString(36).slice(2)).slice(0,40),title:String(g.title||'Untitled').slice(0,120),artist:String(g.artist||'').slice(0,120),key:'',capo:Math.max(0,Math.min(11,g.capo|0)),sections}:null}
+  return sections.length?{id:String(g.id||Date.now().toString(36)+Math.random().toString(36).slice(2)).slice(0,40),title:String(g.title||'Untitled').slice(0,120),artist:String(g.artist||'').slice(0,120),key:String(g.key||'').slice(0,30),auto:!!g.auto,note:String(g.note||'').slice(0,240),sources:(Array.isArray(g.sources)?g.sources:[]).map(String).filter(u=>{try{return new URL(u).protocol==='https:'}catch{return false}}).slice(0,4),capo:Math.max(0,Math.min(11,g.capo|0)),sections}:null}
 $('add').onsubmit=e=>{e.preventDefault();const c=readChart($('chart').value),title=$('t').value.trim();
   if(!title){$('msg').textContent='Give the song a title.';$('t').focus();return}
   if(!c.sections.length){$('msg').textContent='No chords found in that chart. Put chords on their own lines, or in brackets like [G].';return}
@@ -243,7 +269,7 @@ $('file').onchange=async e=>{try{const N=JSON.parse(await e.target.files[0].text
 $('root').onchange=e=>{S.root=+e.target.value;S.i=0;find()};$('type').onchange=e=>{S.type=e.target.value;S.i=0;find()};
 $('next').onclick=()=>{S.i++;find()};$('prev').onclick=()=>{S.i--;find()};$('strum').onclick=()=>strum(find());
 $('lefty').onchange=e=>{S.lefty=e.target.checked;store.set('lefty',S.lefty);find();song()};
-find();song();list();
+find();song();list();state();
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>

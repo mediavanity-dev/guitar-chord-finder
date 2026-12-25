@@ -1,0 +1,12 @@
+{
+  "name": "guitar-chord-server",
+  "private": true,
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4.0.0" },
+  "cloudflare": {
+    "bindings": {
+      "ANTHROPIC_API_KEY": { "description": "Your Claude API key, from platform.claude.com. Keep it secret." },
+      "APP_PASSCODE": { "description": "A passcode you make up, at least 12 characters. You type the same one into the chord finder." }
+    }
+  }
+}

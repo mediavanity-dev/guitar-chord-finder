@@ -8,3 +8,7 @@ It is a static site with no build step: `index.html` holds the page, `sw.js` mak
 
 1. Settings > General > Danger Zone > Change visibility > Public (free accounts need a public repo for Pages).
 2. Settings > Pages > Deploy from a branch > `main`, `/ (root)` > Save.
+
+## Automatic chords
+
+`server/` is an optional Cloudflare Worker that asks Claude for chords. See `server/README.md`.
