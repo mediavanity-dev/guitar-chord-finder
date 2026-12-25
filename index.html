@@ -23,6 +23,8 @@ button{cursor:pointer;font-weight:600;width:auto}button:disabled{opacity:.5;curs
 #top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:18px 0 10px;align-items:end}
 #search #go{background:#1d1210;color:#fff}
 textarea{min-height:190px;font-family:ui-monospace,Menlo,monospace;resize:vertical}#add{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}#add .w{grid-column:1/-1}#search textarea{border-color:#fff}#search details{margin-top:12px}#search summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}#recent{margin:12px 0 8px}#recent button{font-size:14px;min-height:44px;font-weight:400}
+#results{display:grid;gap:8px;margin:0;padding:0;list-style:none}#results:not(:empty){margin:14px 0}#results button{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px}#results span{overflow-wrap:anywhere}#results small{display:block;font-weight:400;font-size:14px}#results em{font-style:normal;font-size:14px;flex:none}
+#find-chart a{color:inherit;display:inline-block;padding:8px 14px 8px 0;font-weight:600}
 #msg{min-height:26px}
 .top{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end}
 .top label{width:210px}
@@ -36,15 +38,18 @@ textarea{min-height:190px;font-family:ui-monospace,Menlo,monospace;resize:vertic
 @media(max-width:600px){.sec{grid-template-columns:1fr}}
 </style>
 <section class="band" id="search">
-<h1>Your songs</h1>
-<div id="top"><label>Search your songs<input type="search" id="q" placeholder="Title or artist" autocomplete="off"></label><button id="go" type="button" aria-expanded="false" aria-controls="add">Add a song</button></div>
+<h1>Look up a song</h1>
+<form id="top"><label>Song or artist<input type="search" id="q" maxlength="150" placeholder="Search any song" autocomplete="off"></label><button id="go">Search</button></form>
+<p id="msg" role="status"></p>
+<ul id="results"></ul>
 <form id="add" hidden>
 <label>Title<input type="text" id="t" maxlength="120" autocomplete="off"></label><label>Artist<input type="text" id="a" maxlength="120" autocomplete="off"></label>
 <label class="w">Chord chart<textarea id="chart" placeholder="Capo 2&#10;[Verse]&#10;G  D/F#  Em  C&#10;[Chorus]&#10;C  G  D" autocapitalize="off" spellcheck="false"></textarea></label>
+<p class="w" id="find-chart" hidden></p>
 <p class="w">Paste a whole chart from any site. Only the chords and section names are kept.</p>
 <div class="row w"><button>Save song</button><button type="button" id="cancel">Cancel</button></div></form>
 <div class="row" id="recent"></div>
-<p id="msg" role="status"></p>
+<button type="button" id="byhand">Add a song by hand</button>
 <details><summary>Back up your songs</summary><p>Songs are saved in this browser only. Save a backup file to keep them safe or move them to another device.</p><div class="row" style="margin-top:12px"><button type="button" id="save">Save backup</button><button type="button" id="load">Restore backup</button><input type="file" id="file" accept=".json,application/json" hidden></div></details>
 </section>
 <section class="band" id="look">
@@ -184,7 +189,7 @@ const shift=(p,c)=>({...p,root:mod(p.root-c),bass:mod(p.bass-c)}),
 label=p=>SHORT[p.root]+TYPES[p.type][1]+(p.bass!==p.root?'/'+SHORT[p.bass]:''),
 best=p=>shapes(p.root,p.type,p.bass)[0]||shapes(p.root,p.type)[0];
 function song(){
-  if(!S.song){$('song').innerHTML='<p id="empty">No song loaded. Add one or pick a saved one, and its chord diagrams will appear here.</p>';return}
+  if(!S.song){$('song').innerHTML='<p id="empty">No song loaded. Search for one, and its chord diagrams will appear here.</p>';return}
   const g=S.song,all=[...new Set(g.sections.flatMap(s=>s.chords))],P=new Map(all.map(c=>[c,parse(c)])),ok=all.filter(c=>P.get(c)),bad=all.filter(c=>!P.get(c)),
   nm=c=>P.get(c)?(move(c,-S.capo)):c,
   cost=[...Array(Math.max(8,S.capo+1))].map((_,c)=>ok.reduce((t,x)=>t+best(shift(P.get(x),c)).cost,0)/Math.max(1,ok.length)+c*.15),ez=cost.indexOf(Math.min(...cost));
@@ -198,12 +203,31 @@ function song(){
   $('cards').onclick=e=>{const b=e.target.closest('button');if(b)strum(best(shift(P.get(b.dataset.c),S.capo)))}}
 let gone=null;
 const songs=()=>{const L=store.get('gcf.songs',[]);return Array.isArray(L)?L:[]},keep=L=>{try{localStorage.setItem('gcf.songs',JSON.stringify(L));return true}catch{return false}},
-panel=o=>{$('add').hidden=!o;$('go').setAttribute('aria-expanded',o);if(o)$('t').focus()};
-function show(g){S.song=g;S.capo=g.capo||0;$('msg').textContent='';song();list()}
-function list(){const q=$('q').value.trim().toLowerCase(),L=songs(),R=L.filter(g=>(g.title+' '+g.artist).toLowerCase().includes(q));
-  $('recent').innerHTML=R.slice(0,q?40:8).map(g=>`<button type="button" data-id="${esc(g.id)}">${esc(g.title)}${g.artist?', '+esc(g.artist):''}</button>`).join('')+(q&&!R.length?'<p>No saved song matches. Add it with a pasted chart.</p>':!q&&L.length>8?`<p>${L.length-8} more. Search to find them.</p>`:'')}
+panel=o=>{$('add').hidden=!o;$('byhand').hidden=o;if(!o){$('add').reset();$('find-chart').hidden=true}};
+let hits=[],turn=0;
+function show(g){S.song=g;S.capo=g.capo||0;$('msg').textContent='';hits=[];turn++;draw();panel(false);song();list();$('look').scrollIntoView({block:'start'})}
+function list(){const L=songs();
+  $('recent').innerHTML=L.slice(0,8).map(g=>`<button type="button" data-id="${esc(g.id)}">${esc(g.title)}${g.artist?', '+esc(g.artist):''}</button>`).join('')+(L.length>8?`<p>${L.length-8} more saved. Search to find them.</p>`:'')}
 $('recent').onclick=e=>{const b=e.target.closest('button'),g=b&&songs().find(x=>x.id===b.dataset.id);if(g)show(g)};
-$('q').oninput=list;$('go').onclick=()=>panel($('add').hidden);$('cancel').onclick=()=>panel(false);
+const key=x=>(x.title.replace(/\s*[(\[-].*$/,'')+'|'+x.artist).toLowerCase();
+function draw(){$('results').innerHTML=hits.map((x,i)=>`<li><button type="button" data-i="${i}"><span>${esc(x.title)}<small>${esc([x.artist,x.album].filter(Boolean).join(', '))}</small></span><em>${x.saved?'Show chords':'Add chart'}</em></button></li>`).join('')}
+// Deezer's public catalog has no CORS header, so it is read with its JSONP output.
+const catalog=q=>new Promise((ok,no)=>{const cb='dz'+Math.random().toString(36).slice(2),s=document.createElement('script'),end=(f,v)=>{clearTimeout(t);s.remove();window[cb]=()=>{};f(v)},t=setTimeout(()=>end(no,new Error('timeout')),12000);
+  window[cb]=d=>end(d&&Array.isArray(d.data)?ok:no,d?.data);s.onerror=()=>end(no,new Error('network'));
+  s.src=`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=40&output=jsonp&callback=${cb}`;document.head.append(s)});
+$('top').onsubmit=async e=>{e.preventDefault();const q=$('q').value.trim(),n=++turn;if(!q){$('msg').textContent='Type a song or artist first.';return}
+  $('q').blur();panel(false);const w=q.toLowerCase().split(/\s+/),mine=songs().filter(g=>w.every(x=>(g.title+' '+g.artist).toLowerCase().includes(x))).map(g=>({...g,album:'',saved:true}));
+  hits=mine;draw();$('msg').textContent='Searching…';
+  try{const seen=new Set(mine.map(key)),D=await catalog(q);if(n!==turn)return;
+    for(const d of D){const x={title:String(d?.title||'').slice(0,120),artist:String(d?.artist?.name||'').slice(0,120),album:String(d?.album?.title||'').slice(0,120)};if(!x.title||seen.has(key(x)))continue;seen.add(key(x));hits=[...hits,x];if(hits.length>=mine.length+10)break}
+    draw();$('msg').textContent=hits.length?'Choose your song:':`Nothing found for “${q}”. Check the spelling, or add it by hand.`}
+  catch{if(n===turn)$('msg').textContent=(mine.length?'Showing saved songs only. ':'')+"Couldn't reach the song catalog. Check your connection and try again."}};
+$('results').onclick=e=>{const b=e.target.closest('button'),x=b&&hits[b.dataset.i];if(!x)return;
+  if(x.saved){show(songs().find(g=>g.id===x.id));return}
+  turn++;hits=[];draw();panel(true);$('t').value=x.title;$('a').value=x.artist;const q=encodeURIComponent(x.title.replace(/\s*[(\[].*$/,'')+' '+x.artist);
+  $('msg').textContent=`No chords saved for “${x.title}” yet. Open a chart, copy it, then paste it below.`;
+  $('find-chart').innerHTML=`Find a chart: <a target="_blank" rel="noopener" href="https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}">Ultimate Guitar</a><a target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}%20chords">Google</a>`;$('find-chart').hidden=false};
+$('byhand').onclick=()=>{panel(true);$('t').focus()};$('cancel').onclick=()=>{panel(false);$('msg').textContent=''};
 function valid(g){ // songs from a backup file are untrusted: rebuild each one
   if(!g||!Array.isArray(g.sections))return null;
   const sections=g.sections.slice(0,60).map(s=>({name:String(s?.name||'Chords').slice(0,40),chords:(Array.isArray(s?.chords)?s.chords:[]).slice(0,200).map(String).filter(c=>c.length<20&&CHORD.test(c))})).filter(s=>s.chords.length);
@@ -212,7 +236,7 @@ $('add').onsubmit=e=>{e.preventDefault();const c=readChart($('chart').value),tit
   if(!title){$('msg').textContent='Give the song a title.';$('t').focus();return}
   if(!c.sections.length){$('msg').textContent='No chords found in that chart. Put chords on their own lines, or in brackets like [G].';return}
   const g=valid({title,artist:$('a').value.trim(),capo:c.capo,sections:c.sections.map(s=>({name:s.name,chords:s.chords.map(x=>move(x,c.capo))}))});
-  const ok=keep([g,...songs()]);e.target.reset();panel(false);$('q').value='';show(g);if(!ok)$('msg').textContent="This browser wouldn't save the song. It will be gone when you close the page."};
+  const ok=keep([g,...songs()]);$('q').value='';show(g);if(!ok)$('msg').textContent="This browser wouldn't save the song. It will be gone when you close the page."};
 $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(songs())],{type:'application/json'}));a.download='guitar-songs-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const N=JSON.parse(await e.target.files[0].text()).map(valid).filter(Boolean),L=songs(),have=new Set(L.map(x=>x.id)),add=N.filter(x=>!have.has(x.id));const ok=keep([...add,...L]);list();$('msg').textContent=ok?`${add.length} song${add.length===1?'':'s'} restored.`:"This browser wouldn't save the songs."}catch{$('msg').textContent="That file isn't a backup from this page."}e.target.value=''};
