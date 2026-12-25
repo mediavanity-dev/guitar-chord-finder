@@ -52,9 +52,9 @@ textarea{min-height:190px;font-family:ui-monospace,Menlo,monospace;resize:vertic
 <div class="row" id="recent"></div>
 <button type="button" id="byhand">Add a song by hand</button>
 <details id="auto"><summary>Automatic chords: <span id="state">off</span></summary>
-<form id="link"><p>Connect your own chord server and Claude finds the chords when you pick a song. Each lookup is billed to your Claude API account.</p>
-<label>Server address<input type="text" id="srv" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://guitar-chord-server.name.workers.dev"></label>
+<form id="link"><p>Enter the passcode and Claude finds the chords when you pick a song. Each new lookup is billed to the server owner's Claude API account.</p>
 <label>Passcode<input type="password" id="pass" autocomplete="off"></label>
+<label>Server address<input type="text" id="srv" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://guitar-chord-server.name.workers.dev"></label>
 <div class="row"><button>Connect</button><button type="button" id="unlink">Disconnect</button></div><p id="linkmsg" role="status"></p></form></details>
 <details><summary>Back up your songs</summary><p>Songs are saved in this browser only. Save a backup file to keep them safe or move them to another device.</p><div class="row" style="margin-top:12px"><button type="button" id="save">Save backup</button><button type="button" id="load">Restore backup</button><input type="file" id="file" accept=".json,application/json" hidden></div></details>
 </section>
@@ -246,13 +246,14 @@ async function auto(x){
     const ok=keep([g,...songs()]);$('q').value='';show(g);if(!ok)$('msg').textContent="This browser wouldn't save the song. It will be gone when you close the page."}
   catch(e){if(c.signal.aborted)$('msg').textContent='Stopped.';else if(WHY[e.code])$('msg').textContent=WHY[e.code];else $('msg').textContent='The lookup failed. Check your connection and try again.'}
   finally{ctl=null;$('go').textContent='Search'}}
-const state=()=>{$('state').textContent=server?'on':'off';$('unlink').hidden=!server;if(server)$('srv').value=server.url};
+const HOME='https://guitar-chord-server.mediavanity.workers.dev';
+const state=()=>{$('state').textContent=server?'on':'off';$('unlink').hidden=!server;$('srv').value=server?server.url:HOME};
 $('link').onsubmit=async e=>{e.preventDefault();let u;try{u=new URL($('srv').value.trim().replace(/^(?!https?:)/,'https://'));if(u.protocol!=='https:')throw 0}catch{$('linkmsg').textContent='Enter the address Cloudflare gave you, ending in workers.dev.';return}
   const s={url:u.origin,pass:$('pass').value.trim()||server?.pass||''};$('linkmsg').textContent='Checking…';
   try{const d=await call('/check',{},s);if(!d.key){$('linkmsg').textContent='The server is running but has no API key yet. Add ANTHROPIC_API_KEY in Cloudflare.';return}
     server=s;store.set('gcf.server',s);$('pass').value='';state();draw();$('linkmsg').textContent='Connected. Search for a song to try it.'}
   catch(x){$('linkmsg').textContent=x.code==='bad_passcode'?"That passcode doesn't match the one in Cloudflare.":"Couldn't reach the server. Check the address."}};
-$('unlink').onclick=()=>{server=null;try{localStorage.removeItem('gcf.server')}catch{}$('srv').value='';state();draw();$('linkmsg').textContent='Disconnected.'};
+$('unlink').onclick=()=>{server=null;try{localStorage.removeItem('gcf.server')}catch{}state();draw();$('linkmsg').textContent='Disconnected.'};
 $('byhand').onclick=()=>{panel(true);$('t').focus()};$('cancel').onclick=()=>{panel(false);$('msg').textContent=''};
 function valid(g){ // songs from a backup file are untrusted: rebuild each one
   if(!g||!Array.isArray(g.sections))return null;
